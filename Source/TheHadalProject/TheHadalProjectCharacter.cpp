@@ -10,9 +10,20 @@
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "TheHadalProject.h"
+#include "InteractableInterface.h"
+#include "Components/PrimitiveComponent.h"
+#include "Engine/World.h"
+#include "UObject/ConstructorHelpers.h"
 
 ATheHadalProjectCharacter::ATheHadalProjectCharacter()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	static ConstructorHelpers::FObjectFinder<UInputAction> InteractActionAsset(TEXT("/Game/Input/Actions/IA_Interact.IA_Interact"));
+	if (InteractActionAsset.Succeeded())
+	{
+		InteractAction = InteractActionAsset.Object;
+	}
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
@@ -45,6 +56,69 @@ ATheHadalProjectCharacter::ATheHadalProjectCharacter()
 	GetCharacterMovement()->AirControl = 0.5f;
 }
 
+void ATheHadalProjectCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	HideInteractionPrompt();
+}
+
+void ATheHadalProjectCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	UpdateInteractionTarget();
+}
+
+void ATheHadalProjectCharacter::UpdateInteractionTarget()
+{
+	if (!FirstPersonCameraComponent || !GetWorld())
+	{
+		ClearInteractionTarget();
+		return;
+	}
+
+	const FVector TraceStart = FirstPersonCameraComponent->GetComponentLocation();
+	const FVector TraceEnd = TraceStart + FirstPersonCameraComponent->GetForwardVector() * InteractionTraceDistance;
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(FirstPersonInteractionTrace), true, this);
+	FHitResult Hit;
+	AActor* HitActor = GetWorld()->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, QueryParams)
+		? Hit.GetActor() : nullptr;
+	UPrimitiveComponent* HitComponent = Hit.GetComponent();
+
+	if (!HitActor || !HitComponent || !HitActor->GetClass()->ImplementsInterface(UInteractableInterface::StaticClass()))
+	{
+		ClearInteractionTarget();
+		return;
+	}
+
+	if (CurrentInteractableActor == HitActor && CurrentInteractableComponent == HitComponent)
+	{
+		return;
+	}
+
+	CurrentInteractableActor = HitActor;
+	CurrentInteractableComponent = HitComponent;
+	ShowInteractionPrompt(IInteractableInterface::Execute_GetInteractionPrompt(HitActor, HitComponent));
+}
+
+void ATheHadalProjectCharacter::ClearInteractionTarget()
+{
+	if (CurrentInteractableActor || CurrentInteractableComponent)
+	{
+		CurrentInteractableActor = nullptr;
+		CurrentInteractableComponent = nullptr;
+		HideInteractionPrompt();
+	}
+}
+
+void ATheHadalProjectCharacter::InteractInput()
+{
+	if (CurrentInteractableActor && CurrentInteractableComponent &&
+		CurrentInteractableActor->GetClass()->ImplementsInterface(UInteractableInterface::StaticClass()))
+	{
+		IInteractableInterface::Execute_Interact(CurrentInteractableActor, this, CurrentInteractableComponent);
+	}
+}
+
 void ATheHadalProjectCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {	
 	// Set up action bindings
@@ -60,6 +134,9 @@ void ATheHadalProjectCharacter::SetupPlayerInputComponent(UInputComponent* Playe
 		// Looking/Aiming
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ATheHadalProjectCharacter::LookInput);
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ATheHadalProjectCharacter::LookInput);
+
+		// Interact with the currently focused component.
+		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &ATheHadalProjectCharacter::InteractInput);
 	}
 	else
 	{

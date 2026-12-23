@@ -12,6 +12,8 @@ class UInputComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
 class UInputAction;
+class UPrimitiveComponent;
+class AActor;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -49,9 +51,19 @@ protected:
 	/** Mouse Look Input Action */
 	UPROPERTY(EditAnywhere, Category ="Input")
 	class UInputAction* MouseLookAction;
+
+	/** Enhanced Input action used for interacting with the actor under the camera trace. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* InteractAction;
+
+	/** Maximum interaction trace distance in centimetres. */
+	UPROPERTY(EditAnywhere, Category="Interaction", meta=(ClampMin="0.0"))
+	float InteractionTraceDistance = 300.0f;
 	
 public:
 	ATheHadalProjectCharacter();
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void BeginPlay() override;
 
 protected:
 
@@ -60,6 +72,23 @@ protected:
 
 	/** Called from Input Actions for looking input */
 	void LookInput(const FInputActionValue& Value);
+	void InteractInput();
+	void UpdateInteractionTarget();
+	void ClearInteractionTarget();
+
+	/** Blueprint hook for showing the prompt returned by an interactable. */
+	UFUNCTION(BlueprintImplementableEvent, Category="Interaction")
+	void ShowInteractionPrompt(const FText& Prompt);
+
+	/** Blueprint hook for hiding the interaction prompt. */
+	UFUNCTION(BlueprintImplementableEvent, Category="Interaction")
+	void HideInteractionPrompt();
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> CurrentInteractableActor;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPrimitiveComponent> CurrentInteractableComponent;
 
 	/** Handles aim inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
