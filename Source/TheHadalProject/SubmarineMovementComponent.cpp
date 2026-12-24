@@ -12,14 +12,21 @@ namespace
 {
 	constexpr float MetersToCentimeters = 100.0f;
 
+	/** Planning for less than the full braking power avoids overshooting the target. */
+	constexpr float BrakingMargin = 0.8f;
+
 	/** Returns the rate that closes the remaining error, slowing down early enough to stop on the target. */
 	float GetApproachRate(float Error, float MaxRate, float Acceleration, float DeltaTime)
 	{
-		// Planning for less than the full braking power avoids overshooting the target.
-		constexpr float BrakingMargin = 0.8f;
 		const float Remaining = FMath::Abs(Error);
 		const float BrakingRate = FMath::Sqrt(2.0f * Acceleration * BrakingMargin * Remaining);
 		return FMath::Sign(Error) * FMath::Min3(MaxRate, BrakingRate, Remaining / DeltaTime);
+	}
+
+	/** Returns how far the submarine still travels while easing to a stop, matching GetApproachRate. */
+	float GetStoppingDistance(float Rate, float Acceleration)
+	{
+		return Rate * FMath::Abs(Rate) / (2.0f * Acceleration * BrakingMargin);
 	}
 }
 
@@ -106,21 +113,35 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		return;
 	}
 
-	// Propulsion replaces the manual forward and turn input while it is engaged.
+	if (bManualControl)
+	{
+		UpdateManualThrottle(DeltaTime);
+	}
+
+	// Propulsion replaces the forward and turn input while it is engaged, except when turning by hand.
 	float DesiredForwardSpeed = ForwardInput * ForwardSpeed;
 	float DesiredTurnRate = TurnInput * TurnRate;
 	if (bPropulsionEngaged)
 	{
 		DesiredForwardSpeed = FMath::Clamp(Throttle, -1.0f, 1.0f) * ForwardSpeed;
 
-		// Turn the shorter way round to the target heading.
-		const float HeadingError = FMath::FindDeltaAngleDegrees(GetHeading(), TargetHeading);
-		DesiredTurnRate = GetApproachRate(HeadingError, TurnRate, TurnAcceleration, DeltaTime);
+		if (!bManualControl || TurnInput == 0.0f)
+		{
+			// Turn the shorter way round to the target heading.
+			const float HeadingError = FMath::FindDeltaAngleDegrees(GetHeading(), TargetHeading);
+			DesiredTurnRate = GetApproachRate(HeadingError, TurnRate, TurnAcceleration, DeltaTime);
+		}
 	}
 
-	// Depth hold replaces the manual vertical input while it is engaged.
+	// Depth hold replaces the vertical input while it is engaged, except when diving or surfacing by hand.
 	float DesiredVerticalSpeed = VerticalInput * VerticalSpeed;
-	if (bDepthHoldEngaged)
+	if (bManualControl && VerticalInput != 0.0f)
+	{
+		// Level off at the surface instead of climbing out of the water.
+		const float SurfaceRate = GetApproachRate(GetDepth() * MetersToCentimeters, VerticalSpeed, VerticalAcceleration, DeltaTime);
+		DesiredVerticalSpeed = FMath::Min(DesiredVerticalSpeed, SurfaceRate);
+	}
+	else if (bDepthHoldEngaged)
 	{
 		// Depth increases downwards, so being too deep means moving up.
 		const float HeightError = (GetDepth() - TargetDepth) * MetersToCentimeters;
@@ -191,9 +212,68 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 
 void USubmarineMovementComponent::SetMovementInput(float Forward, float Turn, float Vertical)
 {
+	const bool bTurnReleased = TurnInput != 0.0f && Turn == 0.0f;
+	const bool bVerticalReleased = VerticalInput != 0.0f && Vertical == 0.0f;
+
 	ForwardInput = FMath::Clamp(Forward, -1.0f, 1.0f);
 	TurnInput = FMath::Clamp(Turn, -1.0f, 1.0f);
 	VerticalInput = FMath::Clamp(Vertical, -1.0f, 1.0f);
+
+	if (bManualControl && bTurnReleased)
+	{
+		HoldCurrentHeading();
+	}
+	if (bManualControl && bVerticalReleased)
+	{
+		HoldCurrentDepth();
+	}
+}
+
+void USubmarineMovementComponent::SetManualControl(bool bEnabled)
+{
+	bManualControl = bEnabled;
+	bThrottleStoppedAtZero = false;
+	SetMovementInput(0.0f, 0.0f, 0.0f);
+
+	SetThrottle(ForwardSpeed > 0.0f ? CurrentForwardSpeed / ForwardSpeed : 0.0f);
+	HoldCurrentHeading();
+	HoldCurrentDepth();
+	bPropulsionEngaged = true;
+	bDepthHoldEngaged = true;
+}
+
+void USubmarineMovementComponent::UpdateManualThrottle(float DeltaTime)
+{
+	if (ForwardInput == 0.0f)
+	{
+		bThrottleStoppedAtZero = false;
+		return;
+	}
+	if (bThrottleStoppedAtZero)
+	{
+		return;
+	}
+
+	const float NewThrottle = Throttle + ForwardInput * ManualThrottleRate * DeltaTime;
+	if (Throttle != 0.0f && NewThrottle * Throttle <= 0.0f)
+	{
+		// Pause at zero so the submarine can be stopped without looking at the Helm.
+		Throttle = 0.0f;
+		bThrottleStoppedAtZero = true;
+		return;
+	}
+	SetThrottle(NewThrottle);
+}
+
+void USubmarineMovementComponent::HoldCurrentHeading()
+{
+	SetTargetHeading(GetHeading() + GetStoppingDistance(CurrentTurnRate, TurnAcceleration));
+}
+
+void USubmarineMovementComponent::HoldCurrentDepth()
+{
+	// Moving up reduces depth.
+	SetTargetDepth(GetDepth() - GetStoppingDistance(CurrentVerticalSpeed, VerticalAcceleration) / MetersToCentimeters);
 }
 
 void USubmarineMovementComponent::StopMovement()

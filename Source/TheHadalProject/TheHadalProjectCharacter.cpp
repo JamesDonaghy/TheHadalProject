@@ -8,6 +8,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
+#include "InputCoreTypes.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "TheHadalProject.h"
 #include "InteractableInterface.h"
@@ -70,6 +71,7 @@ void ATheHadalProjectCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateSeatedView();
+	UpdateManualSteering();
 	UpdateInteractionTarget();
 }
 
@@ -196,7 +198,7 @@ void ATheHadalProjectCharacter::OpenStation(TSubclassOf<UUserWidget> StationClas
 void ATheHadalProjectCharacter::SitInChair(UPrimitiveComponent* Chair)
 {
 	const AActor* Submarine = Chair ? Chair->GetOwner() : nullptr;
-	const USubmarineMovementComponent* SubmarineMovement = Submarine ? Submarine->FindComponentByClass<USubmarineMovementComponent>() : nullptr;
+	USubmarineMovementComponent* SubmarineMovement = Submarine ? Submarine->FindComponentByClass<USubmarineMovementComponent>() : nullptr;
 	if (!SubmarineMovement || !GetController())
 	{
 		return;
@@ -222,6 +224,8 @@ void ATheHadalProjectCharacter::SitInChair(UPrimitiveComponent* Chair)
 
 	AttachToComponent(Chair, FAttachmentTransformRules::KeepWorldTransform);
 	SeatedChair = Chair;
+	PilotedSubmarine = SubmarineMovement;
+	PilotedSubmarine->SetManualControl(true);
 	ShowInteractionPrompt(FText::FromString(TEXT("Press E to stand up")));
 }
 
@@ -230,6 +234,12 @@ void ATheHadalProjectCharacter::StandUp()
 	const AActor* Submarine = SeatedChair ? SeatedChair->GetOwner() : nullptr;
 	SeatedChair = nullptr;
 	HideInteractionPrompt();
+
+	if (PilotedSubmarine)
+	{
+		PilotedSubmarine->SetManualControl(false);
+		PilotedSubmarine = nullptr;
+	}
 
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	if (Submarine)
@@ -252,6 +262,22 @@ void ATheHadalProjectCharacter::UpdateSeatedView()
 	ViewRotation.Yaw += FMath::FindDeltaAngleDegrees(LastSubmarineYaw, SubmarineYaw);
 	GetController()->SetControlRotation(ViewRotation);
 	LastSubmarineYaw = SubmarineYaw;
+}
+
+void ATheHadalProjectCharacter::UpdateManualSteering()
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PilotedSubmarine || !PlayerController)
+	{
+		return;
+	}
+
+	// Opposite keys held together cancel out.
+	const auto GetAxis = [PlayerController](const FKey& Positive, const FKey& Negative)
+	{
+		return (PlayerController->IsInputKeyDown(Positive) ? 1.0f : 0.0f) - (PlayerController->IsInputKeyDown(Negative) ? 1.0f : 0.0f);
+	};
+	PilotedSubmarine->SetMovementInput(GetAxis(EKeys::W, EKeys::S), GetAxis(EKeys::D, EKeys::A), GetAxis(EKeys::R, EKeys::F));
 }
 
 void ATheHadalProjectCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

@@ -14,6 +14,7 @@ class UCameraComponent;
 class UInputAction;
 class UPrimitiveComponent;
 class UUserWidget;
+class USubmarineMovementComponent;
 class AActor;
 struct FInputActionValue;
 
@@ -93,6 +94,9 @@ protected:
 	/** Turns the seated player's view with the submarine. */
 	void UpdateSeatedView();
 
+	/** Passes the steering keys to the submarine while seated: W/S throttle, A/D turn, R/F surface and dive. */
+	void UpdateManualSteering();
+
 	/** Blueprint hook for showing the prompt returned by an interactable. */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction")
 	void ShowInteractionPrompt(const FText& Prompt);
@@ -113,6 +117,10 @@ protected:
 	/** Chair the player is sitting in, or null while standing. */
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> SeatedChair;
+
+	/** Submarine the player is steering from the chair, or null while standing. */
+	UPROPERTY(Transient)
+	TObjectPtr<USubmarineMovementComponent> PilotedSubmarine;
 
 	/** Standing position before sitting down, relative to the submarine. */
 	FVector StandingLocation = FVector::ZeroVector;

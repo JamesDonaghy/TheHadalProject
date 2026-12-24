@@ -27,6 +27,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Submarine Movement")
 	void StopMovement();
 
+	/**
+	 * Switches between steering by hand with SetMovementInput and the autopilot.
+	 * Either way the submarine carries on at its current speed, heading and depth.
+	 */
+	void SetManualControl(bool bEnabled);
+
 	/** Direction the bow is pointing, in degrees from 0 to 360, increasing clockwise. */
 	UFUNCTION(BlueprintPure, Category="Submarine Movement")
 	float GetHeading() const;
@@ -75,6 +81,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="1.0"))
 	float VerticalAcceleration = 50.0f;
 
+	/** How quickly holding forward or reverse moves the throttle under manual control, as a fraction per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.01"))
+	float ManualThrottleRate = 0.25f;
+
 	/** Depth in metres at the submarine's starting position, until the world has a real sea level. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
 	float StartingDepth = 100.0f;
@@ -121,6 +131,20 @@ private:
 	float ForwardInput = 0.0f;
 	float TurnInput = 0.0f;
 	float VerticalInput = 0.0f;
+
+	/** While steering by hand, forward input moves the throttle and turn and vertical input override the autopilot. */
+	bool bManualControl = false;
+
+	/** Set when the throttle reaches zero, so the key must be pressed again to go past it. */
+	bool bThrottleStoppedAtZero = false;
+
+	void UpdateManualThrottle(float DeltaTime);
+
+	/** Targets the heading the submarine will reach once its current turn has eased out. */
+	void HoldCurrentHeading();
+
+	/** Targets the depth the submarine will reach once its current dive or climb has eased out. */
+	void HoldCurrentDepth();
 
 	void ForwardPressed();
 	void ReversePressed();
