@@ -13,7 +13,7 @@ class USkeletalMeshComponent;
 class UCameraComponent;
 class UInputAction;
 class UPrimitiveComponent;
-class UCommsHelmStationWidget;
+class UUserWidget;
 class AActor;
 struct FInputActionValue;
 
@@ -76,7 +76,9 @@ protected:
 	void InteractInput();
 	void UpdateInteractionTarget();
 	void ClearInteractionTarget();
-	void OpenCommsHelmStation();
+
+	/** Opens a full-screen station interface and gives it keyboard focus. */
+	void OpenStation(TSubclassOf<UUserWidget> StationClass);
 
 	/** Blueprint hook for showing the prompt returned by an interactable. */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction")
@@ -93,7 +95,7 @@ protected:
 	TObjectPtr<UPrimitiveComponent> CurrentInteractableComponent;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UCommsHelmStationWidget> CommsHelmStationWidget;
+	TObjectPtr<UUserWidget> ActiveStationWidget;
 
 	/** Handles aim inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")

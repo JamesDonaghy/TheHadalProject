@@ -15,6 +15,7 @@
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "UI/CommsHelmStationWidget.h"
+#include "UI/SonarStationWidget.h"
 #include "GameFramework/PlayerController.h"
 
 ATheHadalProjectCharacter::ATheHadalProjectCharacter()
@@ -72,7 +73,7 @@ void ATheHadalProjectCharacter::Tick(float DeltaSeconds)
 
 void ATheHadalProjectCharacter::UpdateInteractionTarget()
 {
-	if (CommsHelmStationWidget && CommsHelmStationWidget->IsInViewport())
+	if (ActiveStationWidget && ActiveStationWidget->IsInViewport())
 	{
 		ClearInteractionTarget();
 		return;
@@ -125,7 +126,13 @@ void ATheHadalProjectCharacter::InteractInput()
 	{
 		if (CurrentInteractableComponent->GetFName() == FName(TEXT("SM_Submarine_ControlPanel_Comms")))
 		{
-			OpenCommsHelmStation();
+			OpenStation(UCommsHelmStationWidget::StaticClass());
+			return;
+		}
+
+		if (CurrentInteractableComponent->GetFName() == FName(TEXT("SM_Submarine_ControlPanel_Sonar")))
+		{
+			OpenStation(USonarStationWidget::StaticClass());
 			return;
 		}
 
@@ -133,24 +140,24 @@ void ATheHadalProjectCharacter::InteractInput()
 	}
 }
 
-void ATheHadalProjectCharacter::OpenCommsHelmStation()
+void ATheHadalProjectCharacter::OpenStation(TSubclassOf<UUserWidget> StationClass)
 {
 	APlayerController* PlayerController = Cast<APlayerController>(GetController());
-	if (!PlayerController || (CommsHelmStationWidget && CommsHelmStationWidget->IsInViewport()))
+	if (!PlayerController || (ActiveStationWidget && ActiveStationWidget->IsInViewport()))
 	{
 		return;
 	}
 
 	ClearInteractionTarget();
-	CommsHelmStationWidget = CreateWidget<UCommsHelmStationWidget>(PlayerController);
-	if (!CommsHelmStationWidget)
+	ActiveStationWidget = CreateWidget<UUserWidget>(PlayerController, StationClass);
+	if (!ActiveStationWidget)
 	{
 		return;
 	}
 
-	CommsHelmStationWidget->AddToViewport(10);
+	ActiveStationWidget->AddToViewport(10);
 	FInputModeUIOnly InputMode;
-	InputMode.SetWidgetToFocus(CommsHelmStationWidget->TakeWidget());
+	InputMode.SetWidgetToFocus(ActiveStationWidget->TakeWidget());
 	PlayerController->SetInputMode(InputMode);
 	PlayerController->bShowMouseCursor = false;
 }
