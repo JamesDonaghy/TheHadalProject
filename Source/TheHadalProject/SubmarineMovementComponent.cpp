@@ -10,7 +10,7 @@
 
 namespace
 {
-	constexpr float CentimetersPerMeter = 100.0f;
+	constexpr float MetersToCentimeters = 100.0f;
 
 	/** Returns the rate that closes the remaining error, slowing down early enough to stop on the target. */
 	float GetApproachRate(float Error, float MaxRate, float Acceleration, float DeltaTime)
@@ -123,7 +123,7 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	if (bDepthHoldEngaged)
 	{
 		// Depth increases downwards, so being too deep means moving up.
-		const float HeightError = (GetDepth() - TargetDepth) * CentimetersPerMeter;
+		const float HeightError = (GetDepth() - TargetDepth) * MetersToCentimeters;
 		DesiredVerticalSpeed = GetApproachRate(HeightError, VerticalSpeed, VerticalAcceleration, DeltaTime);
 	}
 
@@ -213,7 +213,7 @@ float USubmarineMovementComponent::GetHeading() const
 float USubmarineMovementComponent::GetDepth() const
 {
 	const AActor* Owner = GetOwner();
-	return Owner ? StartingDepth + (StartingHeight - Owner->GetActorLocation().Z) / CentimetersPerMeter : 0.0f;
+	return Owner ? StartingDepth + (StartingHeight - Owner->GetActorLocation().Z) / MetersToCentimeters : 0.0f;
 }
 
 void USubmarineMovementComponent::ForwardPressed()
