@@ -112,7 +112,7 @@ protected:
 
 	/** Arrow keys move and turn; Page Up/Down dive and surface while the test controls are enabled. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Testing")
-	bool bEnableTemporaryTestControls = true;
+	bool bEnableTemporaryTestControls = false;
 
 private:
 	/** World height that corresponds to StartingDepth. */
