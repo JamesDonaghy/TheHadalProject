@@ -41,6 +41,30 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
 	float VerticalSpeed = 200.0f;
 
+	/** How quickly forward speed builds up and falls away, in cm/s per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="1.0"))
+	float ForwardAcceleration = 50.0f;
+
+	/** How quickly turning builds up and falls away, in degrees/s per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="1.0"))
+	float TurnAcceleration = 10.0f;
+
+	/** How quickly dive and surface speed builds up and falls away, in cm/s per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="1.0"))
+	float VerticalAcceleration = 50.0f;
+
+	/** Actual forward speed in cm/s, negative in reverse. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category="Submarine Movement")
+	float CurrentForwardSpeed = 0.0f;
+
+	/** Actual turn rate in degrees/s, positive to starboard. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category="Submarine Movement")
+	float CurrentTurnRate = 0.0f;
+
+	/** Actual vertical speed in cm/s, positive when surfacing. */
+	UPROPERTY(VisibleInstanceOnly, Transient, Category="Submarine Movement")
+	float CurrentVerticalSpeed = 0.0f;
+
 	/** While engaged, the submarine turns to TargetHeading and keeps moving at Throttle without any held input. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Helm")
 	bool bPropulsionEngaged = false;

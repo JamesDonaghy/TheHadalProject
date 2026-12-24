@@ -80,21 +80,33 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	// Propulsion replaces the manual forward and turn input while it is engaged.
-	float Forward = ForwardInput;
-	float Turn = TurnInput;
-	if (bPropulsionEngaged)
+	AActor* Owner = GetOwner();
+	if (!Owner || DeltaTime <= 0.0f)
 	{
-		Forward = FMath::Clamp(Throttle, -1.0f, 1.0f);
-
-		// Turn the shorter way, easing off on the last frame so the bow stops on the target heading.
-		const float HeadingError = FMath::FindDeltaAngleDegrees(GetHeading(), TargetHeading);
-		const float MaxTurnThisFrame = TurnRate * DeltaTime;
-		Turn = MaxTurnThisFrame > 0.0f ? FMath::Clamp(HeadingError / MaxTurnThisFrame, -1.0f, 1.0f) : 0.0f;
+		return;
 	}
 
-	AActor* Owner = GetOwner();
-	if (!Owner || DeltaTime <= 0.0f || (FMath::IsNearlyZero(Forward) && FMath::IsNearlyZero(Turn) && FMath::IsNearlyZero(VerticalInput)))
+	// Propulsion replaces the manual forward and turn input while it is engaged.
+	float DesiredForwardSpeed = ForwardInput * ForwardSpeed;
+	float DesiredTurnRate = TurnInput * TurnRate;
+	if (bPropulsionEngaged)
+	{
+		DesiredForwardSpeed = FMath::Clamp(Throttle, -1.0f, 1.0f) * ForwardSpeed;
+
+		// Turn the shorter way, slowing down early enough to stop on the target heading.
+		// Planning for less than the full braking power avoids swinging past it.
+		constexpr float BrakingMargin = 0.8f;
+		const float HeadingError = FMath::FindDeltaAngleDegrees(GetHeading(), TargetHeading);
+		const float RemainingTurn = FMath::Abs(HeadingError);
+		const float BrakingTurnRate = FMath::Sqrt(2.0f * TurnAcceleration * BrakingMargin * RemainingTurn);
+		DesiredTurnRate = FMath::Sign(HeadingError) * FMath::Min3(TurnRate, BrakingTurnRate, RemainingTurn / DeltaTime);
+	}
+
+	CurrentForwardSpeed = FMath::FInterpConstantTo(CurrentForwardSpeed, DesiredForwardSpeed, DeltaTime, ForwardAcceleration);
+	CurrentTurnRate = FMath::FInterpConstantTo(CurrentTurnRate, DesiredTurnRate, DeltaTime, TurnAcceleration);
+	CurrentVerticalSpeed = FMath::FInterpConstantTo(CurrentVerticalSpeed, VerticalInput * VerticalSpeed, DeltaTime, VerticalAcceleration);
+
+	if (FMath::IsNearlyZero(CurrentForwardSpeed) && FMath::IsNearlyZero(CurrentTurnRate) && FMath::IsNearlyZero(CurrentVerticalSpeed))
 	{
 		return;
 	}
@@ -102,10 +114,10 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	const FVector CurrentLocation = Owner->GetActorLocation();
 	const FRotator CurrentRotation = Owner->GetActorRotation();
 	// The submarine model is built with its bow along the actor's +Y axis.
-	const FVector ForwardDelta = Owner->GetActorRightVector() * (Forward * ForwardSpeed * DeltaTime);
-	const FVector VerticalDelta = FVector::UpVector * (VerticalInput * VerticalSpeed * DeltaTime);
+	const FVector ForwardDelta = Owner->GetActorRightVector() * (CurrentForwardSpeed * DeltaTime);
+	const FVector VerticalDelta = FVector::UpVector * (CurrentVerticalSpeed * DeltaTime);
 	const FVector TargetLocation = CurrentLocation + ForwardDelta + VerticalDelta;
-	const FRotator TargetRotation = CurrentRotation + FRotator(0.0f, Turn * TurnRate * DeltaTime, 0.0f);
+	const FRotator TargetRotation = CurrentRotation + FRotator(0.0f, CurrentTurnRate * DeltaTime, 0.0f);
 
 	const FVector StartBoxLocation = GetComponentLocation();
 	const FQuat TargetBoxRotation = TargetRotation.Quaternion() * GetRelativeRotation().Quaternion();
@@ -143,6 +155,12 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	if (!bBlocked || !Hit.IsValidBlockingHit())
 	{
 		Owner->SetActorLocationAndRotation(TargetLocation, TargetRotation, false, nullptr, ETeleportType::None);
+	}
+	else
+	{
+		CurrentForwardSpeed = 0.0f;
+		CurrentTurnRate = 0.0f;
+		CurrentVerticalSpeed = 0.0f;
 	}
 }
 
