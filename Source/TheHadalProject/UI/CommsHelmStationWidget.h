@@ -30,6 +30,9 @@ private:
 	TWeakObjectPtr<USubmarineMovementComponent> SubmarineMovement;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> DepthReadout;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> HeadingReadout;
 
 	UPROPERTY(Transient)
@@ -43,4 +46,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> PropulsionReadout;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> TargetDepthReadout;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> DepthHoldReadout;
 };

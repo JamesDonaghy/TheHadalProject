@@ -43,6 +43,16 @@ public:
 	float GetThrottle() const { return Throttle; }
 	void SetThrottle(float NewThrottle) { Throttle = FMath::Clamp(NewThrottle, -1.0f, 1.0f); }
 
+	/** Current depth in metres, increasing downwards. */
+	UFUNCTION(BlueprintPure, Category="Submarine Movement")
+	float GetDepth() const;
+
+	bool IsDepthHoldEngaged() const { return bDepthHoldEngaged; }
+	void SetDepthHoldEngaged(bool bEngaged) { bDepthHoldEngaged = bEngaged; }
+
+	float GetTargetDepth() const { return TargetDepth; }
+	void SetTargetDepth(float Depth) { TargetDepth = FMath::Max(Depth, 0.0f); }
+
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
 	float ForwardSpeed = 300.0f;
@@ -64,6 +74,10 @@ protected:
 	/** How quickly dive and surface speed builds up and falls away, in cm/s per second. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="1.0"))
 	float VerticalAcceleration = 50.0f;
+
+	/** Depth in metres at the submarine's starting position, until the world has a real sea level. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
+	float StartingDepth = 100.0f;
 
 	/** Actual forward speed in cm/s, negative in reverse. */
 	UPROPERTY(VisibleInstanceOnly, Transient, Category="Submarine Movement")
@@ -88,11 +102,22 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Helm", meta=(ClampMin="-1.0", ClampMax="1.0"))
 	float Throttle = 0.0f;
 
+	/** While engaged, the submarine dives or surfaces to TargetDepth and stays there. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Helm")
+	bool bDepthHoldEngaged = false;
+
+	/** Depth to hold, in metres. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Helm", meta=(ClampMin="0.0"))
+	float TargetDepth = 0.0f;
+
 	/** Arrow keys move and turn; Page Up/Down dive and surface while the test controls are enabled. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Testing")
 	bool bEnableTemporaryTestControls = true;
 
 private:
+	/** World height that corresponds to StartingDepth. */
+	double StartingHeight = 0.0;
+
 	float ForwardInput = 0.0f;
 	float TurnInput = 0.0f;
 	float VerticalInput = 0.0f;

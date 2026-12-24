@@ -8,6 +8,21 @@
 #include "Components/InputComponent.h"
 #include "InputCoreTypes.h"
 
+namespace
+{
+	constexpr float CentimetersPerMeter = 100.0f;
+
+	/** Returns the rate that closes the remaining error, slowing down early enough to stop on the target. */
+	float GetApproachRate(float Error, float MaxRate, float Acceleration, float DeltaTime)
+	{
+		// Planning for less than the full braking power avoids overshooting the target.
+		constexpr float BrakingMargin = 0.8f;
+		const float Remaining = FMath::Abs(Error);
+		const float BrakingRate = FMath::Sqrt(2.0f * Acceleration * BrakingMargin * Remaining);
+		return FMath::Sign(Error) * FMath::Min3(MaxRate, BrakingRate, Remaining / DeltaTime);
+	}
+}
+
 USubmarineMovementComponent::USubmarineMovementComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -29,6 +44,11 @@ void USubmarineMovementComponent::OnRegister()
 void USubmarineMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (const AActor* Submarine = GetOwner())
+	{
+		StartingHeight = Submarine->GetActorLocation().Z;
+	}
 
 	if (!bEnableTemporaryTestControls)
 	{
@@ -93,18 +113,23 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	{
 		DesiredForwardSpeed = FMath::Clamp(Throttle, -1.0f, 1.0f) * ForwardSpeed;
 
-		// Turn the shorter way, slowing down early enough to stop on the target heading.
-		// Planning for less than the full braking power avoids swinging past it.
-		constexpr float BrakingMargin = 0.8f;
+		// Turn the shorter way round to the target heading.
 		const float HeadingError = FMath::FindDeltaAngleDegrees(GetHeading(), TargetHeading);
-		const float RemainingTurn = FMath::Abs(HeadingError);
-		const float BrakingTurnRate = FMath::Sqrt(2.0f * TurnAcceleration * BrakingMargin * RemainingTurn);
-		DesiredTurnRate = FMath::Sign(HeadingError) * FMath::Min3(TurnRate, BrakingTurnRate, RemainingTurn / DeltaTime);
+		DesiredTurnRate = GetApproachRate(HeadingError, TurnRate, TurnAcceleration, DeltaTime);
+	}
+
+	// Depth hold replaces the manual vertical input while it is engaged.
+	float DesiredVerticalSpeed = VerticalInput * VerticalSpeed;
+	if (bDepthHoldEngaged)
+	{
+		// Depth increases downwards, so being too deep means moving up.
+		const float HeightError = (GetDepth() - TargetDepth) * CentimetersPerMeter;
+		DesiredVerticalSpeed = GetApproachRate(HeightError, VerticalSpeed, VerticalAcceleration, DeltaTime);
 	}
 
 	CurrentForwardSpeed = FMath::FInterpConstantTo(CurrentForwardSpeed, DesiredForwardSpeed, DeltaTime, ForwardAcceleration);
 	CurrentTurnRate = FMath::FInterpConstantTo(CurrentTurnRate, DesiredTurnRate, DeltaTime, TurnAcceleration);
-	CurrentVerticalSpeed = FMath::FInterpConstantTo(CurrentVerticalSpeed, VerticalInput * VerticalSpeed, DeltaTime, VerticalAcceleration);
+	CurrentVerticalSpeed = FMath::FInterpConstantTo(CurrentVerticalSpeed, DesiredVerticalSpeed, DeltaTime, VerticalAcceleration);
 
 	if (FMath::IsNearlyZero(CurrentForwardSpeed) && FMath::IsNearlyZero(CurrentTurnRate) && FMath::IsNearlyZero(CurrentVerticalSpeed))
 	{
@@ -174,6 +199,7 @@ void USubmarineMovementComponent::SetMovementInput(float Forward, float Turn, fl
 void USubmarineMovementComponent::StopMovement()
 {
 	bPropulsionEngaged = false;
+	bDepthHoldEngaged = false;
 	SetMovementInput(0.0f, 0.0f, 0.0f);
 }
 
@@ -182,6 +208,12 @@ float USubmarineMovementComponent::GetHeading() const
 	// The bow points along the actor's +Y axis, 90 degrees clockwise from its yaw.
 	const AActor* Owner = GetOwner();
 	return Owner ? FRotator::ClampAxis(Owner->GetActorRotation().Yaw + 90.0f) : 0.0f;
+}
+
+float USubmarineMovementComponent::GetDepth() const
+{
+	const AActor* Owner = GetOwner();
+	return Owner ? StartingDepth + (StartingHeight - Owner->GetActorLocation().Z) / CentimetersPerMeter : 0.0f;
 }
 
 void USubmarineMovementComponent::ForwardPressed()

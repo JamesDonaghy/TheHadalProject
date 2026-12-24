@@ -29,6 +29,7 @@ namespace
 	const FLinearColor DimText(0.39f, 0.48f, 0.41f, 1.0f);
 
 	constexpr float HeadingStep = 5.0f;
+	constexpr float DepthStep = 5.0f;
 	constexpr int32 ThrottleStepPercent = 10;
 	constexpr float CentimetersPerSecondToKnots = 0.0194384f;
 
@@ -118,17 +119,22 @@ void UCommsHelmStationWidget::NativeOnInitialized()
 		return Label;
 	};
 
+	constexpr int32 ReadoutSize = 20;
+	const FMargin ReadoutPadding(8.0f, 3.0f);
 	AddLabel(NavigationContent, TEXT("NavigationHeading"), TEXT("01  /  NAVIGATION STATUS"), 20, Amber, FMargin(8.0f, 4.0f, 8.0f, 18.0f));
-	AddLabel(NavigationContent, TEXT("DepthReadout"), TEXT("DEPTH       0420 m     [ SIM ]"), 24, MutedGreen);
-	HeadingReadout = AddLabel(NavigationContent, TEXT("HeadingReadout"), TEXT("HEADING     ---"), 24, MainText);
-	SpeedReadout = AddLabel(NavigationContent, TEXT("SpeedReadout"), TEXT("SPEED         ---"), 24, MainText);
-	AddLabel(NavigationContent, TEXT("TrimReadout"), TEXT("TRIM        LEVEL"), 24, MainText);
-	AddLabel(NavigationContent, TEXT("PowerReadout"), TEXT("BUS POWER   82 %"), 24, MutedGreen);
+	DepthReadout = AddLabel(NavigationContent, TEXT("DepthReadout"), TEXT("DEPTH          ---"), ReadoutSize, MutedGreen, ReadoutPadding);
+	HeadingReadout = AddLabel(NavigationContent, TEXT("HeadingReadout"), TEXT("HEADING     ---"), ReadoutSize, MainText, ReadoutPadding);
+	SpeedReadout = AddLabel(NavigationContent, TEXT("SpeedReadout"), TEXT("SPEED         ---"), ReadoutSize, MainText, ReadoutPadding);
+	AddLabel(NavigationContent, TEXT("TrimReadout"), TEXT("TRIM        LEVEL"), ReadoutSize, MainText, ReadoutPadding);
+	AddLabel(NavigationContent, TEXT("PowerReadout"), TEXT("BUS POWER   82 %"), ReadoutSize, MutedGreen, ReadoutPadding);
 	AddLabel(NavigationContent, TEXT("AutopilotHeading"), TEXT("AUTOPILOT"), 20, Amber, FMargin(8.0f, 22.0f, 8.0f, 6.0f));
-	TargetHeadingReadout = AddLabel(NavigationContent, TEXT("TargetHeadingReadout"), TEXT("SET HEADING     ---"), 24, MainText);
-	ThrottleReadout = AddLabel(NavigationContent, TEXT("ThrottleReadout"), TEXT("THROTTLE          ---"), 24, MainText);
-	PropulsionReadout = AddLabel(NavigationContent, TEXT("PropulsionReadout"), TEXT("PROPULSION     ---"), 24, MainText);
+	TargetHeadingReadout = AddLabel(NavigationContent, TEXT("TargetHeadingReadout"), TEXT("SET HEADING     ---"), ReadoutSize, MainText, ReadoutPadding);
+	ThrottleReadout = AddLabel(NavigationContent, TEXT("ThrottleReadout"), TEXT("THROTTLE          ---"), ReadoutSize, MainText, ReadoutPadding);
+	PropulsionReadout = AddLabel(NavigationContent, TEXT("PropulsionReadout"), TEXT("PROPULSION     ---"), ReadoutSize, MainText, ReadoutPadding);
+	TargetDepthReadout = AddLabel(NavigationContent, TEXT("TargetDepthReadout"), TEXT("SET DEPTH        ---"), ReadoutSize, MainText, ReadoutPadding);
+	DepthHoldReadout = AddLabel(NavigationContent, TEXT("DepthHoldReadout"), TEXT("DEPTH HOLD     ---"), ReadoutSize, MainText, ReadoutPadding);
 	AddLabel(NavigationContent, TEXT("AutopilotKeys"), TEXT("A / D   HEADING        W / S   THROTTLE        SPACE   ENGAGE / STOP"), 14, Amber);
+	AddLabel(NavigationContent, TEXT("DepthKeys"), TEXT("R / F   DEPTH            H   HOLD / RELEASE DEPTH"), 14, Amber, FMargin(8.0f, 0.0f));
 	AddLabel(NavigationContent, TEXT("NavigationNote"), TEXT("POSITION DATA  /  LOCAL INSTRUMENTS ONLY"), 13, DimText, FMargin(8.0f, 22.0f, 8.0f, 4.0f));
 
 	AddLabel(CommunicationsContent, TEXT("CommunicationsHeading"), TEXT("02  /  COMMUNICATIONS"), 20, Amber, FMargin(8.0f, 4.0f, 8.0f, 18.0f));
@@ -149,11 +155,15 @@ void UCommsHelmStationWidget::SetSubmarine(AActor* Submarine)
 {
 	SubmarineMovement = Submarine ? Submarine->FindComponentByClass<USubmarineMovementComponent>() : nullptr;
 
-	// Start from the current heading so engaging propulsion does not swing the submarine round.
+	// Start from the current heading and depth so engaging either one does not move the submarine unexpectedly.
 	USubmarineMovementComponent* Movement = SubmarineMovement.Get();
 	if (Movement && !Movement->IsPropulsionEngaged())
 	{
 		Movement->SetTargetHeading(FMath::RoundToFloat(Movement->GetHeading()));
+	}
+	if (Movement && !Movement->IsDepthHoldEngaged())
+	{
+		Movement->SetTargetDepth(FMath::RoundToFloat(Movement->GetDepth()));
 	}
 }
 
@@ -162,21 +172,26 @@ void UCommsHelmStationWidget::NativeTick(const FGeometry& MyGeometry, float InDe
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
 	const USubmarineMovementComponent* Movement = SubmarineMovement.Get();
-	if (!Movement || !PropulsionReadout)
+	if (!Movement || !DepthHoldReadout)
 	{
 		return;
 	}
 
 	const bool bEngaged = Movement->IsPropulsionEngaged();
+	const bool bHoldingDepth = Movement->IsDepthHoldEngaged();
 	const float SpeedKnots = Movement->GetForwardSpeed() * CentimetersPerSecondToKnots;
 	const int32 ThrottlePercent = FMath::RoundToInt(Movement->GetThrottle() * 100.0f);
 
+	DepthReadout->SetText(FText::FromString(FString::Printf(TEXT("DEPTH          %.1f m"), Movement->GetDepth())));
 	HeadingReadout->SetText(FText::FromString(TEXT("HEADING     ") + FormatHeading(Movement->GetHeading())));
 	SpeedReadout->SetText(FText::FromString(FString::Printf(TEXT("SPEED         %.1f kn"), SpeedKnots)));
 	TargetHeadingReadout->SetText(FText::FromString(TEXT("SET HEADING     ") + FormatHeading(Movement->GetTargetHeading())));
 	ThrottleReadout->SetText(FText::FromString(FString::Printf(TEXT("THROTTLE          %d %%"), ThrottlePercent)));
 	PropulsionReadout->SetText(FText::FromString(bEngaged ? TEXT("PROPULSION     ENGAGED") : TEXT("PROPULSION     STOPPED")));
 	PropulsionReadout->SetColorAndOpacity(FSlateColor(bEngaged ? MutedGreen : Amber));
+	TargetDepthReadout->SetText(FText::FromString(FString::Printf(TEXT("SET DEPTH        %.0f m"), Movement->GetTargetDepth())));
+	DepthHoldReadout->SetText(FText::FromString(bHoldingDepth ? TEXT("DEPTH HOLD     ENGAGED") : TEXT("DEPTH HOLD     OFF")));
+	DepthHoldReadout->SetColorAndOpacity(FSlateColor(bHoldingDepth ? MutedGreen : Amber));
 }
 
 FReply UCommsHelmStationWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
@@ -202,6 +217,22 @@ FReply UCommsHelmStationWidget::NativeOnKeyDown(const FGeometry& InGeometry, con
 			// Step in whole percent so repeated presses always return to exactly zero.
 			const int32 Step = Key == EKeys::W ? ThrottleStepPercent : -ThrottleStepPercent;
 			Movement->SetThrottle((FMath::RoundToInt(Movement->GetThrottle() * 100.0f) + Step) / 100.0f);
+			return FReply::Handled();
+		}
+
+		if (Key == EKeys::R || Key == EKeys::F)
+		{
+			const float Step = Key == EKeys::F ? DepthStep : -DepthStep;
+			Movement->SetTargetDepth(Movement->GetTargetDepth() + Step);
+			return FReply::Handled();
+		}
+
+		if (Key == EKeys::H)
+		{
+			if (!InKeyEvent.IsRepeat())
+			{
+				Movement->SetDepthHoldEngaged(!Movement->IsDepthHoldEngaged());
+			}
 			return FReply::Handled();
 		}
 
