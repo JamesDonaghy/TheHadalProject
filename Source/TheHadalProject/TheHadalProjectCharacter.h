@@ -60,6 +60,10 @@ protected:
 	/** Maximum interaction trace distance in centimetres. */
 	UPROPERTY(EditAnywhere, Category="Interaction", meta=(ClampMin="0.0"))
 	float InteractionTraceDistance = 300.0f;
+
+	/** Camera height above the base of the pilot's chair while seated, in centimetres. */
+	UPROPERTY(EditAnywhere, Category="Pilot Chair", meta=(ClampMin="0.0"))
+	float SeatedEyeHeight = 175.0f;
 	
 public:
 	ATheHadalProjectCharacter();
@@ -80,6 +84,15 @@ protected:
 	/** Opens a full-screen station interface and gives it keyboard focus. */
 	void OpenStation(TSubclassOf<UUserWidget> StationClass);
 
+	/** Seats the player in the chair, facing the bow. */
+	void SitInChair(UPrimitiveComponent* Chair);
+
+	/** Returns the player to where they were standing in the submarine before they sat down. */
+	void StandUp();
+
+	/** Turns the seated player's view with the submarine. */
+	void UpdateSeatedView();
+
 	/** Blueprint hook for showing the prompt returned by an interactable. */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction")
 	void ShowInteractionPrompt(const FText& Prompt);
@@ -96,6 +109,16 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> ActiveStationWidget;
+
+	/** Chair the player is sitting in, or null while standing. */
+	UPROPERTY(Transient)
+	TObjectPtr<UPrimitiveComponent> SeatedChair;
+
+	/** Standing position before sitting down, relative to the submarine. */
+	FVector StandingLocation = FVector::ZeroVector;
+
+	/** Submarine yaw when the seated view was last updated. */
+	float LastSubmarineYaw = 0.0f;
 
 	/** Handles aim inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")

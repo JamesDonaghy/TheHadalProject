@@ -17,6 +17,7 @@
 #include "UI/CommsHelmStationWidget.h"
 #include "UI/SonarStationWidget.h"
 #include "GameFramework/PlayerController.h"
+#include "SubmarineMovementComponent.h"
 
 ATheHadalProjectCharacter::ATheHadalProjectCharacter()
 {
@@ -68,11 +69,18 @@ void ATheHadalProjectCharacter::BeginPlay()
 void ATheHadalProjectCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateSeatedView();
 	UpdateInteractionTarget();
 }
 
 void ATheHadalProjectCharacter::UpdateInteractionTarget()
 {
+	// E stands the player up while seated, so nothing else can be targeted.
+	if (SeatedChair)
+	{
+		return;
+	}
+
 	if (ActiveStationWidget && ActiveStationWidget->IsInViewport())
 	{
 		ClearInteractionTarget();
@@ -121,6 +129,12 @@ void ATheHadalProjectCharacter::ClearInteractionTarget()
 
 void ATheHadalProjectCharacter::InteractInput()
 {
+	if (SeatedChair)
+	{
+		StandUp();
+		return;
+	}
+
 	if (CurrentInteractableActor && CurrentInteractableComponent &&
 		CurrentInteractableActor->GetClass()->ImplementsInterface(UInteractableInterface::StaticClass()))
 	{
@@ -133,6 +147,12 @@ void ATheHadalProjectCharacter::InteractInput()
 		if (CurrentInteractableComponent->GetFName() == FName(TEXT("SM_Submarine_ControlPanel_Sonar")))
 		{
 			OpenStation(USonarStationWidget::StaticClass());
+			return;
+		}
+
+		if (CurrentInteractableComponent->GetFName() == FName(TEXT("SM_Submarine_Chair_Pilot")))
+		{
+			SitInChair(CurrentInteractableComponent);
 			return;
 		}
 
@@ -171,6 +191,67 @@ void ATheHadalProjectCharacter::OpenStation(TSubclassOf<UUserWidget> StationClas
 	InputMode.SetWidgetToFocus(ActiveStationWidget->TakeWidget());
 	PlayerController->SetInputMode(InputMode);
 	PlayerController->bShowMouseCursor = false;
+}
+
+void ATheHadalProjectCharacter::SitInChair(UPrimitiveComponent* Chair)
+{
+	const AActor* Submarine = Chair ? Chair->GetOwner() : nullptr;
+	const USubmarineMovementComponent* SubmarineMovement = Submarine ? Submarine->FindComponentByClass<USubmarineMovementComponent>() : nullptr;
+	if (!SubmarineMovement || !GetController())
+	{
+		return;
+	}
+
+	ClearInteractionTarget();
+	StandingLocation = Submarine->GetActorTransform().InverseTransformPosition(GetActorLocation());
+	LastSubmarineYaw = Submarine->GetActorRotation().Yaw;
+
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+
+	// Face the bow before measuring the camera offset, because the offset turns with the player.
+	const FRotator BowRotation(0.0f, SubmarineMovement->GetHeading(), 0.0f);
+	GetController()->SetControlRotation(BowRotation);
+	SetActorRotation(BowRotation);
+
+	// The chair mesh's origin is not at the chair itself, so place the camera from its bounds.
+	const FBoxSphereBounds& ChairBounds = Chair->Bounds;
+	const FVector EyeLocation = ChairBounds.Origin + FVector(0.0f, 0.0f, SeatedEyeHeight - ChairBounds.BoxExtent.Z);
+	const FVector CameraOffset = FirstPersonCameraComponent->GetComponentLocation() - GetActorLocation();
+	SetActorLocation(EyeLocation - CameraOffset);
+
+	AttachToComponent(Chair, FAttachmentTransformRules::KeepWorldTransform);
+	SeatedChair = Chair;
+	ShowInteractionPrompt(FText::FromString(TEXT("Press E to stand up")));
+}
+
+void ATheHadalProjectCharacter::StandUp()
+{
+	const AActor* Submarine = SeatedChair ? SeatedChair->GetOwner() : nullptr;
+	SeatedChair = nullptr;
+	HideInteractionPrompt();
+
+	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	if (Submarine)
+	{
+		SetActorLocation(Submarine->GetActorTransform().TransformPosition(StandingLocation));
+	}
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void ATheHadalProjectCharacter::UpdateSeatedView()
+{
+	const AActor* Submarine = SeatedChair ? SeatedChair->GetOwner() : nullptr;
+	if (!Submarine || !GetController())
+	{
+		return;
+	}
+
+	const float SubmarineYaw = Submarine->GetActorRotation().Yaw;
+	FRotator ViewRotation = GetController()->GetControlRotation();
+	ViewRotation.Yaw += FMath::FindDeltaAngleDegrees(LastSubmarineYaw, SubmarineYaw);
+	GetController()->SetControlRotation(ViewRotation);
+	LastSubmarineYaw = SubmarineYaw;
 }
 
 void ATheHadalProjectCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
