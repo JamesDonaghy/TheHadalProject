@@ -1,0 +1,61 @@
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/BoxComponent.h"
+#include "SubmarineMovementComponent.generated.h"
+
+/** Simple collision-aware movement and temporary test controls for a submarine actor. */
+UCLASS(ClassGroup=(Submarine), meta=(BlueprintSpawnableComponent))
+class THEHADALPROJECT_API USubmarineMovementComponent : public UBoxComponent
+{
+	GENERATED_BODY()
+
+public:
+	USubmarineMovementComponent();
+
+	virtual void OnRegister() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	/** Set normalized movement values from -1 to 1. This is the interface future Helm controls can call. */
+	UFUNCTION(BlueprintCallable, Category="Submarine Movement")
+	void SetMovementInput(float Forward, float Turn, float Vertical);
+
+	UFUNCTION(BlueprintCallable, Category="Submarine Movement")
+	void StopMovement();
+
+protected:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
+	float ForwardSpeed = 300.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
+	float TurnRate = 30.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
+	float VerticalSpeed = 200.0f;
+
+	/** Arrow keys move and turn; Page Up/Down dive and surface while the test controls are enabled. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Testing")
+	bool bEnableTemporaryTestControls = true;
+
+private:
+	float ForwardInput = 0.0f;
+	float TurnInput = 0.0f;
+	float VerticalInput = 0.0f;
+
+	void ForwardPressed();
+	void ReversePressed();
+	void TurnLeftPressed();
+	void TurnRightPressed();
+	void DivePressed();
+	void SurfacePressed();
+	void ForwardReleased();
+	void ReverseReleased();
+	void TurnLeftReleased();
+	void TurnRightReleased();
+	void DiveReleased();
+	void SurfaceReleased();
+};
