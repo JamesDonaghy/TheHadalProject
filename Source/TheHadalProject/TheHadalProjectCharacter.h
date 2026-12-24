@@ -13,6 +13,7 @@ class USkeletalMeshComponent;
 class UCameraComponent;
 class UInputAction;
 class UPrimitiveComponent;
+class UCommsHelmStationWidget;
 class AActor;
 struct FInputActionValue;
 
@@ -75,6 +76,7 @@ protected:
 	void InteractInput();
 	void UpdateInteractionTarget();
 	void ClearInteractionTarget();
+	void OpenCommsHelmStation();
 
 	/** Blueprint hook for showing the prompt returned by an interactable. */
 	UFUNCTION(BlueprintImplementableEvent, Category="Interaction")
@@ -89,6 +91,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> CurrentInteractableComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCommsHelmStationWidget> CommsHelmStationWidget;
 
 	/** Handles aim inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")

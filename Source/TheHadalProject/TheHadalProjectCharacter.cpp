@@ -14,6 +14,8 @@
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
+#include "UI/CommsHelmStationWidget.h"
+#include "GameFramework/PlayerController.h"
 
 ATheHadalProjectCharacter::ATheHadalProjectCharacter()
 {
@@ -70,6 +72,12 @@ void ATheHadalProjectCharacter::Tick(float DeltaSeconds)
 
 void ATheHadalProjectCharacter::UpdateInteractionTarget()
 {
+	if (CommsHelmStationWidget && CommsHelmStationWidget->IsInViewport())
+	{
+		ClearInteractionTarget();
+		return;
+	}
+
 	if (!FirstPersonCameraComponent || !GetWorld())
 	{
 		ClearInteractionTarget();
@@ -115,8 +123,36 @@ void ATheHadalProjectCharacter::InteractInput()
 	if (CurrentInteractableActor && CurrentInteractableComponent &&
 		CurrentInteractableActor->GetClass()->ImplementsInterface(UInteractableInterface::StaticClass()))
 	{
+		if (CurrentInteractableComponent->GetFName() == FName(TEXT("SM_Submarine_ControlPanel_Comms")))
+		{
+			OpenCommsHelmStation();
+			return;
+		}
+
 		IInteractableInterface::Execute_Interact(CurrentInteractableActor, this, CurrentInteractableComponent);
 	}
+}
+
+void ATheHadalProjectCharacter::OpenCommsHelmStation()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || (CommsHelmStationWidget && CommsHelmStationWidget->IsInViewport()))
+	{
+		return;
+	}
+
+	ClearInteractionTarget();
+	CommsHelmStationWidget = CreateWidget<UCommsHelmStationWidget>(PlayerController);
+	if (!CommsHelmStationWidget)
+	{
+		return;
+	}
+
+	CommsHelmStationWidget->AddToViewport(10);
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(CommsHelmStationWidget->TakeWidget());
+	PlayerController->SetInputMode(InputMode);
+	PlayerController->bShowMouseCursor = false;
 }
 
 void ATheHadalProjectCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
