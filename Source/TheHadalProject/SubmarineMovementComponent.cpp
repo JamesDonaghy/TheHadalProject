@@ -88,7 +88,8 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 
 	const FVector CurrentLocation = Owner->GetActorLocation();
 	const FRotator CurrentRotation = Owner->GetActorRotation();
-	const FVector ForwardDelta = CurrentRotation.Vector() * (ForwardInput * ForwardSpeed * DeltaTime);
+	// The submarine model is built with its bow along the actor's +Y axis.
+	const FVector ForwardDelta = Owner->GetActorRightVector() * (ForwardInput * ForwardSpeed * DeltaTime);
 	const FVector VerticalDelta = FVector::UpVector * (VerticalInput * VerticalSpeed * DeltaTime);
 	const FVector TargetLocation = CurrentLocation + ForwardDelta + VerticalDelta;
 	const FRotator TargetRotation = CurrentRotation + FRotator(0.0f, TurnInput * TurnRate * DeltaTime, 0.0f);
