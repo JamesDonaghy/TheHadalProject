@@ -80,8 +80,21 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	// Propulsion replaces the manual forward and turn input while it is engaged.
+	float Forward = ForwardInput;
+	float Turn = TurnInput;
+	if (bPropulsionEngaged)
+	{
+		Forward = FMath::Clamp(Throttle, -1.0f, 1.0f);
+
+		// Turn the shorter way, easing off on the last frame so the bow stops on the target heading.
+		const float HeadingError = FMath::FindDeltaAngleDegrees(GetHeading(), TargetHeading);
+		const float MaxTurnThisFrame = TurnRate * DeltaTime;
+		Turn = MaxTurnThisFrame > 0.0f ? FMath::Clamp(HeadingError / MaxTurnThisFrame, -1.0f, 1.0f) : 0.0f;
+	}
+
 	AActor* Owner = GetOwner();
-	if (!Owner || DeltaTime <= 0.0f || (FMath::IsNearlyZero(ForwardInput) && FMath::IsNearlyZero(TurnInput) && FMath::IsNearlyZero(VerticalInput)))
+	if (!Owner || DeltaTime <= 0.0f || (FMath::IsNearlyZero(Forward) && FMath::IsNearlyZero(Turn) && FMath::IsNearlyZero(VerticalInput)))
 	{
 		return;
 	}
@@ -89,10 +102,10 @@ void USubmarineMovementComponent::TickComponent(float DeltaTime, ELevelTick Tick
 	const FVector CurrentLocation = Owner->GetActorLocation();
 	const FRotator CurrentRotation = Owner->GetActorRotation();
 	// The submarine model is built with its bow along the actor's +Y axis.
-	const FVector ForwardDelta = Owner->GetActorRightVector() * (ForwardInput * ForwardSpeed * DeltaTime);
+	const FVector ForwardDelta = Owner->GetActorRightVector() * (Forward * ForwardSpeed * DeltaTime);
 	const FVector VerticalDelta = FVector::UpVector * (VerticalInput * VerticalSpeed * DeltaTime);
 	const FVector TargetLocation = CurrentLocation + ForwardDelta + VerticalDelta;
-	const FRotator TargetRotation = CurrentRotation + FRotator(0.0f, TurnInput * TurnRate * DeltaTime, 0.0f);
+	const FRotator TargetRotation = CurrentRotation + FRotator(0.0f, Turn * TurnRate * DeltaTime, 0.0f);
 
 	const FVector StartBoxLocation = GetComponentLocation();
 	const FQuat TargetBoxRotation = TargetRotation.Quaternion() * GetRelativeRotation().Quaternion();
@@ -142,7 +155,15 @@ void USubmarineMovementComponent::SetMovementInput(float Forward, float Turn, fl
 
 void USubmarineMovementComponent::StopMovement()
 {
+	bPropulsionEngaged = false;
 	SetMovementInput(0.0f, 0.0f, 0.0f);
+}
+
+float USubmarineMovementComponent::GetHeading() const
+{
+	// The bow points along the actor's +Y axis, 90 degrees clockwise from its yaw.
+	const AActor* Owner = GetOwner();
+	return Owner ? FRotator::ClampAxis(Owner->GetActorRotation().Yaw + 90.0f) : 0.0f;
 }
 
 void USubmarineMovementComponent::ForwardPressed()

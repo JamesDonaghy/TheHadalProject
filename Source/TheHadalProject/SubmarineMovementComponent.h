@@ -27,6 +27,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Submarine Movement")
 	void StopMovement();
 
+	/** Direction the bow is pointing, in degrees from 0 to 360, increasing clockwise. */
+	UFUNCTION(BlueprintPure, Category="Submarine Movement")
+	float GetHeading() const;
+
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
 	float ForwardSpeed = 300.0f;
@@ -36,6 +40,17 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
 	float VerticalSpeed = 200.0f;
+
+	/** While engaged, the submarine turns to TargetHeading and keeps moving at Throttle without any held input. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Helm")
+	bool bPropulsionEngaged = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Helm", meta=(ClampMin="0.0", ClampMax="360.0"))
+	float TargetHeading = 0.0f;
+
+	/** Fraction of ForwardSpeed, from -1 (full reverse) to 1 (full ahead). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Helm", meta=(ClampMin="-1.0", ClampMax="1.0"))
+	float Throttle = 0.0f;
 
 	/** Arrow keys move and turn; Page Up/Down dive and surface while the test controls are enabled. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement|Testing")
