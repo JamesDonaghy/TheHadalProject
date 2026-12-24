@@ -61,6 +61,29 @@ Initial areas to consider:
 
 These are design targets, not a requirement to build every room immediately. Start with the smallest layout that proves the walk-around interaction model.
 
+### Helm control
+
+The player can operate the submarine in two ways. Only one mode controls the vessel at a time.
+
+**Autopilot** is for travelling. At the Helm panel, the player can:
+- Set a desired heading and throttle, then engage or disengage propulsion.
+- Set a target depth and engage depth hold.
+
+The submarine then continues on its own while the player leaves the Helm and walks around.
+
+**Manual control** is for close work, such as navigating around structures, approaching points of interest and manoeuvring in confined spaces. The player sits in the pilot's chair and controls the submarine directly:
+- The throttle, forward or reverse, stays where the player sets it.
+- Steering applies only while the control is held.
+- Diving and surfacing apply only while the control is held. The submarine then keeps its current depth.
+
+**Switching modes** must not stop the submarine abruptly:
+- Sitting down gives manual control at the current speed and depth.
+- Standing up returns to autopilot, which holds the current speed, heading and depth.
+
+Longer-term intentions, not immediate requirements:
+- Gradual turning, acceleration and deceleration.
+- Navigation or sensor malfunctions as part of the horror.
+
 ### Systems and survival
 
 Pressure, power, oxygen and mechanical condition may create occasional decisions or emergencies. They must not become a constant maintenance grind.
