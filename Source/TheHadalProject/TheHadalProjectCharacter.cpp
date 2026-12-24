@@ -161,6 +161,10 @@ void ATheHadalProjectCharacter::OpenStation(TSubclassOf<UUserWidget> StationClas
 	{
 		SonarStation->SetSubmarine(StationOwner);
 	}
+	else if (UCommsHelmStationWidget* HelmStation = Cast<UCommsHelmStationWidget>(ActiveStationWidget))
+	{
+		HelmStation->SetSubmarine(StationOwner);
+	}
 
 	ActiveStationWidget->AddToViewport(10);
 	FInputModeUIOnly InputMode;

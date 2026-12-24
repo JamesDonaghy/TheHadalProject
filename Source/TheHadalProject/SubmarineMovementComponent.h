@@ -31,6 +31,18 @@ public:
 	UFUNCTION(BlueprintPure, Category="Submarine Movement")
 	float GetHeading() const;
 
+	/** Actual forward speed in cm/s, negative in reverse. */
+	float GetForwardSpeed() const { return CurrentForwardSpeed; }
+
+	bool IsPropulsionEngaged() const { return bPropulsionEngaged; }
+	void SetPropulsionEngaged(bool bEngaged) { bPropulsionEngaged = bEngaged; }
+
+	float GetTargetHeading() const { return TargetHeading; }
+	void SetTargetHeading(float Heading) { TargetHeading = FRotator::ClampAxis(Heading); }
+
+	float GetThrottle() const { return Throttle; }
+	void SetThrottle(float NewThrottle) { Throttle = FMath::Clamp(NewThrottle, -1.0f, 1.0f); }
+
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Submarine Movement", meta=(ClampMin="0.0"))
 	float ForwardSpeed = 300.0f;

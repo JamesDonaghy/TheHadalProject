@@ -16,6 +16,7 @@
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
 #include "Styling/CoreStyle.h"
+#include "SubmarineMovementComponent.h"
 #include "Widgets/SBoxPanel.h"
 
 namespace
@@ -27,6 +28,15 @@ namespace
 	const FLinearColor MainText(0.76f, 0.82f, 0.72f, 1.0f);
 	const FLinearColor DimText(0.39f, 0.48f, 0.41f, 1.0f);
 
+	constexpr float HeadingStep = 5.0f;
+	constexpr int32 ThrottleStepPercent = 10;
+	constexpr float CentimetersPerSecondToKnots = 0.0194384f;
+
+	/** Formats a heading as three digits, showing 360 as 000. */
+	FString FormatHeading(float Heading)
+	{
+		return FString::Printf(TEXT("%03d deg"), FMath::RoundToInt(Heading) % 360);
+	}
 }
 
 void UCommsHelmStationWidget::NativeOnInitialized()
@@ -98,20 +108,27 @@ void UCommsHelmStationWidget::NativeOnInitialized()
 	UVerticalBox* CommunicationsContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CommunicationsContent"));
 	CommunicationsPanel->SetContent(CommunicationsContent);
 
-	auto AddLabel = [this](UVerticalBox* Parent, const TCHAR* Name, const TCHAR* Text, int32 Size, FLinearColor Color, FMargin LabelPadding = FMargin(8.0f, 6.0f))
+	auto AddLabel = [this](UVerticalBox* Parent, const TCHAR* Name, const TCHAR* Text, int32 Size, FLinearColor Color, FMargin LabelPadding = FMargin(8.0f, 6.0f)) -> UTextBlock*
 	{
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
 		Label->SetText(FText::FromString(Text));
 		Label->SetColorAndOpacity(FSlateColor(Color));
 		Label->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), Size));
 		Parent->AddChildToVerticalBox(Label)->SetPadding(LabelPadding);
+		return Label;
 	};
 
 	AddLabel(NavigationContent, TEXT("NavigationHeading"), TEXT("01  /  NAVIGATION STATUS"), 20, Amber, FMargin(8.0f, 4.0f, 8.0f, 18.0f));
 	AddLabel(NavigationContent, TEXT("DepthReadout"), TEXT("DEPTH       0420 m     [ SIM ]"), 24, MutedGreen);
-	AddLabel(NavigationContent, TEXT("HeadingReadout"), TEXT("HEADING     083 deg   [ SIM ]"), 24, MainText);
+	HeadingReadout = AddLabel(NavigationContent, TEXT("HeadingReadout"), TEXT("HEADING     ---"), 24, MainText);
+	SpeedReadout = AddLabel(NavigationContent, TEXT("SpeedReadout"), TEXT("SPEED         ---"), 24, MainText);
 	AddLabel(NavigationContent, TEXT("TrimReadout"), TEXT("TRIM        LEVEL"), 24, MainText);
 	AddLabel(NavigationContent, TEXT("PowerReadout"), TEXT("BUS POWER   82 %"), 24, MutedGreen);
+	AddLabel(NavigationContent, TEXT("AutopilotHeading"), TEXT("AUTOPILOT"), 20, Amber, FMargin(8.0f, 22.0f, 8.0f, 6.0f));
+	TargetHeadingReadout = AddLabel(NavigationContent, TEXT("TargetHeadingReadout"), TEXT("SET HEADING     ---"), 24, MainText);
+	ThrottleReadout = AddLabel(NavigationContent, TEXT("ThrottleReadout"), TEXT("THROTTLE          ---"), 24, MainText);
+	PropulsionReadout = AddLabel(NavigationContent, TEXT("PropulsionReadout"), TEXT("PROPULSION     ---"), 24, MainText);
+	AddLabel(NavigationContent, TEXT("AutopilotKeys"), TEXT("A / D   HEADING        W / S   THROTTLE        SPACE   ENGAGE / STOP"), 14, Amber);
 	AddLabel(NavigationContent, TEXT("NavigationNote"), TEXT("POSITION DATA  /  LOCAL INSTRUMENTS ONLY"), 13, DimText, FMargin(8.0f, 22.0f, 8.0f, 4.0f));
 
 	AddLabel(CommunicationsContent, TEXT("CommunicationsHeading"), TEXT("02  /  COMMUNICATIONS"), 20, Amber, FMargin(8.0f, 4.0f, 8.0f, 18.0f));
@@ -128,12 +145,75 @@ void UCommsHelmStationWidget::NativeOnInitialized()
 	Layout->AddChildToVerticalBox(Footer)->SetPadding(FMargin(8.0f, 20.0f, 8.0f, 0.0f));
 }
 
+void UCommsHelmStationWidget::SetSubmarine(AActor* Submarine)
+{
+	SubmarineMovement = Submarine ? Submarine->FindComponentByClass<USubmarineMovementComponent>() : nullptr;
+
+	// Start from the current heading so engaging propulsion does not swing the submarine round.
+	USubmarineMovementComponent* Movement = SubmarineMovement.Get();
+	if (Movement && !Movement->IsPropulsionEngaged())
+	{
+		Movement->SetTargetHeading(FMath::RoundToFloat(Movement->GetHeading()));
+	}
+}
+
+void UCommsHelmStationWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	const USubmarineMovementComponent* Movement = SubmarineMovement.Get();
+	if (!Movement || !PropulsionReadout)
+	{
+		return;
+	}
+
+	const bool bEngaged = Movement->IsPropulsionEngaged();
+	const float SpeedKnots = Movement->GetForwardSpeed() * CentimetersPerSecondToKnots;
+	const int32 ThrottlePercent = FMath::RoundToInt(Movement->GetThrottle() * 100.0f);
+
+	HeadingReadout->SetText(FText::FromString(TEXT("HEADING     ") + FormatHeading(Movement->GetHeading())));
+	SpeedReadout->SetText(FText::FromString(FString::Printf(TEXT("SPEED         %.1f kn"), SpeedKnots)));
+	TargetHeadingReadout->SetText(FText::FromString(TEXT("SET HEADING     ") + FormatHeading(Movement->GetTargetHeading())));
+	ThrottleReadout->SetText(FText::FromString(FString::Printf(TEXT("THROTTLE          %d %%"), ThrottlePercent)));
+	PropulsionReadout->SetText(FText::FromString(bEngaged ? TEXT("PROPULSION     ENGAGED") : TEXT("PROPULSION     STOPPED")));
+	PropulsionReadout->SetColorAndOpacity(FSlateColor(bEngaged ? MutedGreen : Amber));
+}
+
 FReply UCommsHelmStationWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::Escape)
+	const FKey Key = InKeyEvent.GetKey();
+	if (Key == EKeys::Escape)
 	{
 		CloseStation();
 		return FReply::Handled();
+	}
+
+	if (USubmarineMovementComponent* Movement = SubmarineMovement.Get())
+	{
+		if (Key == EKeys::A || Key == EKeys::D)
+		{
+			const float Step = Key == EKeys::D ? HeadingStep : -HeadingStep;
+			Movement->SetTargetHeading(Movement->GetTargetHeading() + Step);
+			return FReply::Handled();
+		}
+
+		if (Key == EKeys::W || Key == EKeys::S)
+		{
+			// Step in whole percent so repeated presses always return to exactly zero.
+			const int32 Step = Key == EKeys::W ? ThrottleStepPercent : -ThrottleStepPercent;
+			Movement->SetThrottle((FMath::RoundToInt(Movement->GetThrottle() * 100.0f) + Step) / 100.0f);
+			return FReply::Handled();
+		}
+
+		if (Key == EKeys::SpaceBar)
+		{
+			// Ignore key repeat so holding Space does not switch propulsion on and off.
+			if (!InKeyEvent.IsRepeat())
+			{
+				Movement->SetPropulsionEngaged(!Movement->IsPropulsionEngaged());
+			}
+			return FReply::Handled();
+		}
 	}
 
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
