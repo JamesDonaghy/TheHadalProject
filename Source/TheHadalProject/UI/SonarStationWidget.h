@@ -6,11 +6,15 @@
 #include "Blueprint/UserWidget.h"
 #include "SonarStationWidget.generated.h"
 
-/** Full-screen sonar display with range rings and a rotating sweep. */
+/** Full-screen sonar display with range rings, a rotating sweep and nearby contacts. */
 UCLASS()
 class THEHADALPROJECT_API USonarStationWidget : public UUserWidget
 {
 	GENERATED_BODY()
+
+public:
+	/** Sets the submarine at the centre of the display and finds the contacts in its level. */
+	void SetSubmarine(AActor* InSubmarine);
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -21,6 +25,11 @@ protected:
 
 private:
 	void CloseStation();
+
+	TWeakObjectPtr<AActor> Submarine;
+
+	/** Actors tagged "SonarContact" when the station was opened. */
+	TArray<TWeakObjectPtr<AActor>> Contacts;
 
 	/** Current sweep bearing in degrees, clockwise from the bow. */
 	float SweepAngle = 0.0f;

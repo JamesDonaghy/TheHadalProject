@@ -11,6 +11,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
@@ -22,6 +23,10 @@ namespace
 	const FLinearColor SonarAmber(0.88f, 0.57f, 0.24f, 1.0f);
 	const FLinearColor SonarText(0.76f, 0.82f, 0.72f, 1.0f);
 
+	const FName SonarContactTag(TEXT("SonarContact"));
+
+	/** Distance from the submarine to the outer ring, in metres. */
+	constexpr float SonarRangeMeters = 100.0f;
 	constexpr float SweepDegreesPerSecond = 60.0f;
 	constexpr int32 RingCount = 4;
 	constexpr int32 RingSegments = 64;
@@ -66,6 +71,20 @@ void USonarStationWidget::NativeOnInitialized()
 	Layout->AddChildToVerticalBox(Footer);
 }
 
+void USonarStationWidget::SetSubmarine(AActor* InSubmarine)
+{
+	Submarine = InSubmarine;
+
+	TArray<AActor*> FoundActors;
+	UGameplayStatics::GetAllActorsWithTag(this, SonarContactTag, FoundActors);
+
+	Contacts.Reset();
+	for (AActor* FoundActor : FoundActors)
+	{
+		Contacts.Add(FoundActor);
+	}
+}
+
 void USonarStationWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
@@ -88,6 +107,13 @@ int32 USonarStationWidget::NativePaint(const FPaintArgs& Args, const FGeometry& 
 		FSlateDrawElement::MakeLines(OutDrawElements, DisplayLayer, PaintGeometry, Points, ESlateDrawEffect::None, Color, true, Thickness);
 	};
 
+	auto DrawLabel = [&](const FVector2D& Position, const FString& Text, int32 FontSize, const FLinearColor& Color)
+	{
+		FSlateDrawElement::MakeText(OutDrawElements, DisplayLayer,
+			AllottedGeometry.ToPaintGeometry(FVector2f(80.0f, 24.0f), FSlateLayoutTransform(FVector2f(Position))),
+			Text, FSlateFontInfo(FCoreStyle::GetDefaultFont(), FontSize), ESlateDrawEffect::None, Color);
+	};
+
 	// Range rings
 	for (int32 Ring = 1; Ring <= RingCount; ++Ring)
 	{
@@ -99,6 +125,9 @@ int32 USonarStationWidget::NativePaint(const FPaintArgs& Args, const FGeometry& 
 			Points.Add(Center + BearingToScreen(360.0f * Segment / RingSegments) * RingRadius);
 		}
 		FSlateDrawElement::MakeLines(OutDrawElements, DisplayLayer, PaintGeometry, Points, ESlateDrawEffect::None, SonarRing, true, 1.5f);
+
+		const int32 RingMeters = FMath::RoundToInt(SonarRangeMeters * Ring / RingCount);
+		DrawLabel(Center + FVector2D(RingRadius + 6.0f, 4.0f), FString::Printf(TEXT("%d m"), RingMeters), 11, SonarGreen);
 	}
 
 	// Fore/aft and port/starboard lines
@@ -108,9 +137,7 @@ int32 USonarStationWidget::NativePaint(const FPaintArgs& Args, const FGeometry& 
 	// Bow marker: the top of the display is always the submarine's bow
 	const FVector2D BowPoint = Center - FVector2D(0.0f, Radius);
 	DrawLine(BowPoint - FVector2D(0.0f, 12.0f), BowPoint + FVector2D(0.0f, 12.0f), SonarAmber, 3.0f);
-	FSlateDrawElement::MakeText(OutDrawElements, DisplayLayer,
-		AllottedGeometry.ToPaintGeometry(FVector2f(80.0f, 24.0f), FSlateLayoutTransform(FVector2f(BowPoint + FVector2D(12.0f, -30.0f)))),
-		FString(TEXT("BOW")), FSlateFontInfo(FCoreStyle::GetDefaultFont(), 14), ESlateDrawEffect::None, SonarAmber);
+	DrawLabel(BowPoint + FVector2D(12.0f, -30.0f), TEXT("BOW"), 14, SonarAmber);
 
 	// Sweep line with a short fading trail behind it
 	constexpr int32 TrailLines = 20;
@@ -121,7 +148,40 @@ int32 USonarStationWidget::NativePaint(const FPaintArgs& Args, const FGeometry& 
 		DrawLine(Center, Center + BearingToScreen(SweepAngle - Index * 1.5f) * Radius, Color, Index == 0 ? 2.5f : 4.0f);
 	}
 
-	return DisplayLayer;
+	// Contacts, placed by their horizontal direction and distance from the submarine
+	const AActor* SubmarineActor = Submarine.Get();
+	if (!SubmarineActor)
+	{
+		return DisplayLayer;
+	}
+
+	// The submarine model is built with its bow along +Y, which puts starboard along -X.
+	const FVector BowDirection = SubmarineActor->GetActorRightVector();
+	const FVector StarboardDirection = -SubmarineActor->GetActorForwardVector();
+	constexpr float CentimetersPerMeter = 100.0f;
+	const FVector2D MarkerSize(12.0f, 12.0f);
+
+	for (const TWeakObjectPtr<AActor>& Contact : Contacts)
+	{
+		if (!Contact.IsValid())
+		{
+			continue;
+		}
+
+		const FVector Offset = (Contact->GetActorLocation() - SubmarineActor->GetActorLocation()) / CentimetersPerMeter;
+		const FVector2D DisplayOffset(FVector::DotProduct(Offset, StarboardDirection), -FVector::DotProduct(Offset, BowDirection));
+		if (DisplayOffset.Size() > SonarRangeMeters)
+		{
+			continue;
+		}
+
+		const FVector2D MarkerPosition = Center + DisplayOffset * (Radius / SonarRangeMeters) - MarkerSize * 0.5f;
+		FSlateDrawElement::MakeBox(OutDrawElements, DisplayLayer + 1,
+			AllottedGeometry.ToPaintGeometry(FVector2f(MarkerSize), FSlateLayoutTransform(FVector2f(MarkerPosition))),
+			FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, SonarAmber);
+	}
+
+	return DisplayLayer + 1;
 }
 
 FReply USonarStationWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)

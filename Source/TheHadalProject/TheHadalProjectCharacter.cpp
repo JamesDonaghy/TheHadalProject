@@ -148,11 +148,18 @@ void ATheHadalProjectCharacter::OpenStation(TSubclassOf<UUserWidget> StationClas
 		return;
 	}
 
+	// Clearing the target also forgets which actor this station belongs to, so keep it.
+	AActor* StationOwner = CurrentInteractableActor;
 	ClearInteractionTarget();
 	ActiveStationWidget = CreateWidget<UUserWidget>(PlayerController, StationClass);
 	if (!ActiveStationWidget)
 	{
 		return;
+	}
+
+	if (USonarStationWidget* SonarStation = Cast<USonarStationWidget>(ActiveStationWidget))
+	{
+		SonarStation->SetSubmarine(StationOwner);
 	}
 
 	ActiveStationWidget->AddToViewport(10);
